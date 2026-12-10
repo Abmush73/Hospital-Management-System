@@ -17,11 +17,22 @@ def verify_password(password, stored_hash):
     return secrets.compare_digest(check, hashed)
 
 
+def normalize_answer(answer):
+    return " ".join(answer.lower().split())
+
+def hash_answer(answer):
+    return hash_password(normalize_answer(answer))
+
+
+def verify_answer(answer, stored_hash):
+    return verify_password(normalize_answer(answer), stored_hash)
+
+
 def login(username, password):
     record = database.get_user_credentials(username)
     if record is None:
         return None
-    user_id, username, stored_hash, role, doctor_id = record
+    user_id, username, stored_hash, role, doctor_id, security_question = record
     if not verify_password(password, stored_hash):
         return None
-    return User(user_id, username, role, doctor_id)
+    return User(user_id, username, role, doctor_id, security_question)

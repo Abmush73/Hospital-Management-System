@@ -93,8 +93,16 @@ def create_tables():
     username TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL,
-    doctor_id TEXT)
+    doctor_id TEXT,
+    security_question TEXT,
+    security_answer_hash TEXT)
     """)
+
+    cursor.execute("PRAGMA table_info(users)")
+    user_columns = [column[1] for column in cursor.fetchall()]
+    if "security_question" not in user_columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN security_question TEXT")
+        cursor.execute("ALTER TABLE users ADD COLUMN security_answer_hash TEXT") 
     conn.commit()
     conn.close()
 
@@ -380,24 +388,50 @@ def count_users():
         cursor.execute("SELECT COUNT(*) FROM users")
         return cursor.fetchone()[0]
 
-def create_user(username, password_hash, role, doctor_id):
+def create_user(username, password_hash, role, doctor_id, security_question=None, security_answer_hash=None):
     with closing(sqlite3.connect("hospital.db")) as conn:
         cursor = conn.cursor()
         try:
-            cursor.execute("INSERT INTO users (username, password_hash, role, doctor_id) VALUES (?, ?, ?, ?)",
-            (username, password_hash, role, doctor_id))
+            cursor.execute("INSERT INTO users (username, password_hash, role, doctor_id, security_question, security_answer_hash) VALUES (?, ?, ?, ?, ?, ?)",
+            (username, password_hash, role, doctor_id, security_question, security_answer_hash))
             conn.commit()
         except sqlite3.IntegrityError:
             return None
-        user = User(cursor.lastrowid, username, role, doctor_id)
+        user = User(cursor.lastrowid, username, role, doctor_id, security_question)
         return user
 
 def get_user_credentials(username):
     with closing(sqlite3.connect("hospital.db")) as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT user_id, username, password_hash, role, doctor_id FROM users WHERE username = ?", (username,))
+        cursor.execute("SELECT user_id, username, password_hash, role, doctor_id, security_question FROM users WHERE username = ?", (username,))
         return cursor.fetchone()
 
+def get_security_info(username):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT security_question, security_answer_hash FROM users WHERE username = ?", (username,))
+        return cursor.fetchone()
+
+def set_security_question(username, security_question, security_answer_hash):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE users SET security_question = ?, security_answer_hash = ? WHERE username = ?", (security_question, security_answer_hash, username,))
+        conn.commit()
+        if cursor.rowcount > 0:
+            return True
+        else:
+            return False
+
+def update_password(username, password_hash):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE users SET password_hash = ? WHERE username = ?", (password_hash, username,))
+        conn.commit()
+        if cursor.rowcount > 0:
+            return True
+        else:
+            return False
+        
 def search_user(username):
     with closing(sqlite3.connect("hospital.db")) as conn:
         cursor = conn.cursor()
