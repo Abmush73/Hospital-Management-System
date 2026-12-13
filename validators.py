@@ -186,3 +186,31 @@ def get_valid_role(prompt):
             print("Role must be admin, staff or doctor.")
         else:
             return role
+
+
+SECURITY_QUESTIONS = [
+    "What was the name of your primary school?",
+    "In which town were you born?",
+    "What was the name of your childhood best friend?",
+]
+
+
+def get_security_question():
+    print("Choose a security question:")
+    for number, question in enumerate(SECURITY_QUESTIONS, start=1):
+        print(f"    {number}. {question}")
+    choice = get_menu_choice("Enter your choice: ", len(SECURITY_QUESTIONS))
+    return SECURITY_QUESTIONS[choice - 1]
+
+
+def get_new_answer():
+    while True:
+        answer = getpass("Enter your answer: ").strip()
+        if len(answer) < 2:
+            print("Answer must be at least 2 characters.")
+            continue
+        confirm = getpass("Confirm your answer: ").strip()
+        if answer.lower() != confirm.lower():
+            print("Answers do not match, try again.")
+        else:
+            return answer

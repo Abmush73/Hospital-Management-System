@@ -5,7 +5,7 @@ class Hospital:
     def __init__(self):
         database.create_tables()
 
-    # ---------- patients ----------
+    # ------ patients -------
     def register_patient(self, name, age, gender, phone_number, address):
         patient = database.register_patient(name, age, gender, phone_number, address)
         return patient
@@ -30,7 +30,7 @@ class Hospital:
         clear = database.clear_all_patients()
         return clear
 
-    # ---------- doctors ----------
+    # ------- doctors ------
     def register_doctor(self, name, specialization, department, phone_number, email):
         doctor = database.register_doctor(name, specialization, department, phone_number, email)
         return doctor
@@ -51,7 +51,7 @@ class Hospital:
         delete = database.delete_doctor(doctor_id)
         return delete
 
-    # ---------- appointments ----------
+    # ------ appointments -----
     def book_appointment(self, patient_id, doctor_id, appointment_date, appointment_time):
         appointment = database.book_appointment(patient_id, doctor_id, appointment_date, appointment_time)
         return appointment
@@ -104,9 +104,12 @@ class Hospital:
         else:
             return False
 
-    def create_user(self, username, password, role, doctor_id):
+    def create_user(self, username, password, role, doctor_id, security_question=None, security_answer=None):
         password_hash = auth.hash_password(password)
-        user = database.create_user(username, password_hash, role, doctor_id)
+        answer_hash = None
+        if security_answer:
+            answer_hash = auth.hash_answer(security_answer)
+        user = database.create_user(username, password_hash, role, doctor_id, security_question, answer_hash)
         return user
 
     def get_all_users(self):
@@ -120,3 +123,25 @@ class Hospital:
     def delete_user(self, username):
         delete = database.delete_user(username)
         return delete
+
+    def set_security_question(self, username, security_question, security_answer):
+        answer_hash = auth.hash_answer(security_answer)
+        update = database.set_security_question(username, security_question, answer_hash)
+        return update
+
+    def get_security_question(self, username):
+        info = database.get_security_info(username)
+        if info is None:
+            return None
+        return info[0]
+
+    def verify_security_answer(self, username, answer):
+        info = database.get_security_info(username)
+        if info is None or info[1] is None:
+            return False
+        return auth.verify_answer(answer, info[1])
+
+    def reset_password(self, username, new_password):
+        password_hash = auth.hash_password(new_password)
+        update = database.update_password(username, password_hash)
+        return update

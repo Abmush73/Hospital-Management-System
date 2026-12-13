@@ -4,7 +4,7 @@ import auth
 from hospital import Hospital
 from validators import (get_valid_name, get_valid_age, get_valid_gender, get_valid_phone, get_required_text, get_valid_email,
                         get_menu_choice, get_valid_date, get_valid_time, get_valid_amount,
-                        get_valid_username, get_new_password, get_valid_role)
+                        get_valid_username, get_new_password, get_valid_role, get_security_question, get_new_answer)
 hospital = Hospital()
 
 def handle_patient_choice(choice, user):
@@ -525,8 +525,45 @@ def first_time_setup():
     """)
     username = get_valid_username("Enter admin username: ")
     password = get_new_password()
-    hospital.create_user(username, password, "admin", None)
+    print("This question is used if you ever forget your password.")
+    security_question = get_security_question()
+    security_answer = get_new_answer()
+    hospital.create_user(username, password, "admin", None, security_question, security_answer)
     print("Admin account created. You can now log in.")
+
+def setup_security_question(user):
+    print("""
+    ====================================
+       SET UP ACCOUNT RECOVERY
+    ====================================
+    Your account has no security question yet.
+    You will need it if you ever forget your password.
+    """)
+    security_question = get_security_question()
+    security_answer = get_new_answer()
+    hospital.set_security_question(user.username, security_question, security_answer)
+    user.security_question = security_question
+    print("Security question saved successfully.")
+
+def forgot_password():
+    print("FORGOT PASSWORD")
+    username = get_valid_username("Enter your username: ")
+    security_question = hospital.get_security_question(username)
+    if security_question is None:
+        print("Password reset is not available for this account. Please contact the admin.")
+        return
+    print(security_question)
+    attempts = 0
+    while attempts < 3:
+        answer = getpass("Enter your answer: ")
+        if hospital.verify_security_answer(username, answer):
+            new_password = get_new_password()
+            hospital.reset_password(username, new_password)
+            print("Password reset successfully. You can now log in.")
+            return
+        attempts += 1
+        print(f"Incorrect answer. Attempts left: {3 - attempts}")
+    print("Too many incorrect answers. Please try again later.")
 
 def login_screen():
     attempts = 0
@@ -549,15 +586,18 @@ while True:
        HOSPITAL MANAGEMENT SYSTEM
     ====================================
     1. Login
-    2. Exit
+    2. Forgot password
+    3. Exit
     """ )
-    choice = get_menu_choice("Enter your choice: ", 2)
+    choice = get_menu_choice("Enter your choice: ", 3)
     if choice == 1:
         current_user = login_screen()
         if current_user is None:
             print("Too many failed attempts. Please try again.")
             continue
         print(f"Welcome, {current_user.username} ({current_user.role})")
+        if current_user.security_question is None:
+            setup_security_question(current_user)
         if current_user.role == "admin":
             admin_menu(current_user)
         elif current_user.role == "staff":
@@ -565,5 +605,7 @@ while True:
         elif current_user.role == "doctor":
             doctor_portal(current_user)
     elif choice == 2:
+        forgot_password()
+    elif choice == 3:
         print("Thanks for using the system")
         break
