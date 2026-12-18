@@ -1,68 +1,3 @@
-# Hospital Management System
-
-## About the Project
-
-This Hospital Management System is a command-line application developed in Python as part of my software engineering and Python learning 
-journey.
-
-The project began as a simple patient registration program and has gradually evolved into a modular application using Object-Oriented Programming (OOP)
-and SQLite for persistent data storage, with role-based login for hospital staff.
-
-My goal is not only to build a functional hospital management system but also to learn professional software development practices, database design, 
-version control with Git, and application architecture.
-
-## Current Features
-
-**Patients**
-- Register, view, search, update and delete patients
-- Automatic Patient ID generation
-
-**Doctors (admin only)**
-- Register, view, search, update and delete doctors
-- Automatic sequential Doctor IDs (e.g. DR-2026-001)
-
-**Appointments**
-- Book appointments between a patient and a doctor
-- Double-booking protection for doctors
-- View, search and cancel appointments
-
-**Consultations**
-- Doctors view their own appointments
-- Doctors record a diagnosis and prescription to complete an appointment
-
-**Billing**
-- Generate a bill for a completed appointment
-- Automatic total calculation (consultation fee + medication cost)
-- Mark bills as paid
-
-**Security and access control**
-- Login system with salted, hashed passwords (no plain-text passwords)
-- Three roles: admin, staff and doctor
-- First-run setup creates the initial admin account
-
-**General**
-- SQLite database storage
-- Input validation (names, age, phone, email, dates, times and amounts)
-- Modular Object-Oriented Architecture
-
-## User Roles
-
-| Role | What they can do |
-|---|---|
-| Admin | Everything: patients, doctors, appointments, billing, user accounts |
-| Staff (e.g. nurses) | Register, view, search and update patients, book appointments, handle billing |
-| Doctor | View their own appointments, record diagnosis and prescription |
-
-## Technologies Used
-
-- Python 3
-- SQLite3
-- Object-Oriented Programming (OOP)
-- Git
-- GitHub
-
-No external packages are required.
-
 ## Project Structure
 
 ```
@@ -71,15 +6,18 @@ Hospital-Management-System/
 ├── main.py              # Menus, user interface and program entry point
 ├── hospital.py          # Hospital class (business logic layer)
 ├── database.py          # SQLite database operations
-├── auth.py              # Password hashing and login
+├── auth.py              # Password hashing, security answers and login
 ├── validators.py        # Input validation functions
 ├── patient.py           # Patient class
 ├── doctor.py            # Doctor class
 ├── appointment.py       # Appointment class
 ├── consultation.py      # Consultation class
+├── medicine.py          # Medicine class
+├── prescription_item.py # Prescription line class
 ├── bill.py              # Bill class
 ├── user.py              # User class
 ├── README.md
+└── ROADMAP.md
 ```
 
 `hospital.db` is created automatically on the first run and is not stored in the repository.
@@ -99,18 +37,29 @@ This project is helping me learn and practice:
 
 ## Current Version
 
-### Version 3.0
+### Version 3.1
 
 Completed:
 
+- Forgot password with security questions (answers stored hashed)
+- Pharmacy module with medicines, unit prices, stock and availability
+- Pharmacist role with medicine management and dispensing screens
+- Itemized prescriptions: doctors choose medicines, quantity and dosage
+- Stock is reduced only when the pharmacist dispenses a medicine
+- The price is saved on each prescription line
+- Automatic medication cost in billing, calculated from dispensed medicines
+- Validation for quantities, prices and medicine names
+- Automatic database upgrade for older databases
+
+### Previous Versions
+
+**Version 3.0**
 - Doctor management module (admin only)
 - Appointment scheduling with double-booking protection
 - Consultations with diagnosis and prescription
 - Billing system with automatic totals
 - Login system with admin, staff and doctor roles
 - Hashed passwords
-
-### Previous Versions
 
 **Version 2.0**
 - Refactored the application into multiple modules
@@ -123,8 +72,9 @@ Completed:
 
 Version 4.0
 
-- Medicine price list, with prescriptions feeding into the bill automatically
 - Change password option
+- Cancel or expire prescribed medicine that is never collected
+- Foreign key enforcement in the database
 - Automated tests
 
 Future Versions
@@ -150,7 +100,7 @@ Run:
 python main.py
 ```
 
-On the first run, the program asks you to create the admin account. Log in with it, register a doctor, and create logins for staff and doctors from the Users menu.
+On the first run, the program asks you to create the admin account and choose a security question. Log in, register a doctor, and create logins for staff, doctors and pharmacists from the Users menu.
 
 ## About Me
 
