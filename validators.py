@@ -182,8 +182,8 @@ def get_valid_role(prompt):
         role = input(prompt).strip().lower()
         if role == "":
             print("This field is required, it cannot be empty.")
-        elif role not in ("admin", "staff", "doctor"):
-            print("Role must be admin, staff or doctor.")
+        elif role not in ("admin", "staff", "doctor", "pharmacist"):
+            print("Role must be admin, staff, doctor or pharmacist.")
         else:
             return role
 
@@ -214,3 +214,43 @@ def get_new_answer():
             print("Answers do not match, try again.")
         else:
             return answer
+
+def get_valid_quantity(prompt, minimum=1):
+    while True:
+        raw_quantity = input(prompt).strip()
+        if raw_quantity == "":
+            print("This field is required, it cannot be empty.")
+            continue
+        try:
+            quantity = int(raw_quantity)
+        except ValueError:
+            print("Only whole numbers are allowed")
+            continue
+        if quantity < minimum:
+            print(f"Quantity must be at least {minimum}.")
+        elif quantity > 100000:
+            print("Quantity cannot be more than 100000.")
+        else:
+            return quantity
+
+
+def get_valid_price(prompt):
+    while True:
+        price = get_valid_amount(prompt)
+        if price == 0:
+            print("Price must be above 0.")
+        else:
+            return price
+
+
+def get_valid_medicine_name(prompt):
+    while True:
+        name = input(prompt).strip().upper()
+        if name == "":
+            print("This field is required, it cannot be empty.")
+        elif not name.replace(" ", "").replace("-", "").isalnum():
+            print("Name can only contain letters, numbers, spaces and hyphens.")
+        elif not any(character.isalpha() for character in name):
+            print("Name must contain at least one letter.")
+        else:
+            return name

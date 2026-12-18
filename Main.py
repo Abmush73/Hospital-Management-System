@@ -4,7 +4,8 @@ import auth
 from hospital import Hospital
 from validators import (get_valid_name, get_valid_age, get_valid_gender, get_valid_phone, get_required_text, get_valid_email,
                         get_menu_choice, get_valid_date, get_valid_time, get_valid_amount,
-                        get_valid_username, get_new_password, get_valid_role, get_security_question, get_new_answer)
+                        get_valid_username, get_new_password, get_valid_role, get_security_question, get_new_answer,
+                        get_valid_medicine_name, get_valid_quantity, get_valid_price)
 hospital = Hospital()
 
 def handle_patient_choice(choice, user):
@@ -243,10 +244,13 @@ def handle_billing_choice(choice):
             print("A bill can only be generated for a completed appointment.")
         elif hospital.appointment_has_bill(appointment_id):
             print("This appointment has already been billed.")
+        elif hospital.count_pending_items(appointment_id) > 0:
+            print("Some prescribed medicine has not been dispensed yet. Please wait for the pharmacy.")
         else:
             found_appointment.display_information()
+            medication_cost = hospital.get_medication_cost(appointment_id)
+            print(f"Medication cost (dispensed medicine): NGN {medication_cost:,.2f}")
             consultation_fee = get_valid_amount("Enter consultation fee: ")
-            medication_cost = get_valid_amount("Enter medication cost (0 if none): ")
             new_bill = hospital.generate_bill(appointment_id, consultation_fee, medication_cost)
             new_bill.display_information()
             print("Bill generated successfully")
@@ -297,7 +301,7 @@ def handle_user_choice(choice, user):
         if hospital.search_user(username):
             print("That username is already taken.")
             return
-        role = get_valid_role("Enter role (admin/staff/doctor): ")
+        role = get_valid_role("Enter role (admin/staff/doctor/pharmacist): ")
         doctor_id = None
         if role == "doctor":
             doctor_id = input("Enter the ID of the doctor this login belongs to: ").strip().upper()
@@ -360,10 +364,146 @@ def handle_doctor_portal_choice(choice, user):
         else:
             found_appointment.display_information()
             diagnosis = get_required_text("Enter diagnosis: ")
-            prescription = get_required_text("Enter prescription (type None if no medication): ")
-            consultation = hospital.complete_appointment(appointment_id, diagnosis, prescription)
-            consultation.display_information()
-            print("Consultation recorded successfully")
+            notes = get_required_text("Enter additional notes (type None if there are none): ")
+            items = choose_medicines()
+            consultation = hospital.complete_appointment(appointment_id, diagnosis, notes, items)
+            if not consultation:
+                print("The consultation could not be saved. Please check the medicines and try again.")
+            else:
+                consultation.display_information()
+                for item in hospital.get_consultation_items(consultation.consultation_id):
+                    print(f"{item.medicine_name} x {item.quantity} - {item.dosage}")
+                print("Consultation recorded successfully")
+                if items:
+                    print("The prescription has been sent to the pharmacy.")
+
+    else:
+        print("Invalid choice. Please choose from the menu")
+
+def handle_pharmacy_choice(choice):
+    if choice == 1:
+        print("Add Medicine Selected")
+        medicine_name = get_valid_medicine_name("Enter medicine name: ")
+        unit_price = get_valid_price("Enter unit price: ")
+        quantity = get_valid_quantity("Enter opening stock: ", 0)
+        new_medicine = hospital.add_medicine(medicine_name, unit_price, quantity)
+        if not new_medicine:
+            print("A medicine with that name already exists.")
+        else:
+            new_medicine.display_information()
+            print("Medicine added successfully")
+
+    elif choice == 2:
+        print("Viewing Medicines")
+        medicines_list = hospital.get_all_medicines()
+        if not medicines_list:
+            print("No medicines have been added yet")
+        else:
+            print("===== MEDICINES =====")
+            for medicine in medicines_list:
+                medicine.display_information()
+
+    elif choice == 3:
+        search_id = input("Enter medicine ID to Search: ").strip().upper()
+        result = hospital.search_medicine(search_id)
+        if not result:
+            print("Medicine not found")
+        else:
+            result.display_information()
+
+    elif choice == 4:
+        update_id = input("Enter medicine ID to update the price: ").strip().upper()
+        found_medicine = hospital.search_medicine(update_id)
+        if not found_medicine:
+            print("Medicine not found")
+        else:
+            found_medicine.display_information()
+            new_price = get_valid_price("Enter the new unit price: ")
+            hospital.update_medicine_price(update_id, new_price)
+            print("Price updated successfully. Earlier prescriptions keep the price they were written with.")
+
+    elif choice == 5:
+        restock_id = input("Enter medicine ID to restock: ").strip().upper()
+        found_medicine = hospital.search_medicine(restock_id)
+        if not found_medicine:
+            print("Medicine not found")
+        elif found_medicine.status != "Active":
+            print("A discontinued medicine cannot be restocked. Reactivate it first.")
+        else:
+            found_medicine.display_information()
+            amount = get_valid_quantity("Enter the quantity to add: ")
+            hospital.restock_medicine(restock_id, amount)
+            updated_medicine = hospital.search_medicine(restock_id)
+            print(f"Stock updated. {updated_medicine.name} now has {updated_medicine.quantity} in stock.")
+
+    elif choice == 6:
+        discontinue_id = input("Enter medicine ID to discontinue: ").strip().upper()
+        found_medicine = hospital.search_medicine(discontinue_id)
+        if not found_medicine:
+            print("Medicine not found")
+        elif found_medicine.status == "Discontinued":
+            print("This medicine is already discontinued.")
+        else:
+            found_medicine.display_information()
+            confirmation = input("Doctors will no longer be able to prescribe it. Continue? (Y/N): ")
+            if confirmation.strip().upper() == "Y":
+                hospital.discontinue_medicine(discontinue_id)
+                print("Medicine discontinued successfully.")
+            elif confirmation.strip().upper() == "N":
+                print("Cancelled.")
+            else:
+                print("Invalid option")
+
+    elif choice == 7:
+        activate_id = input("Enter medicine ID to reactivate: ").strip().upper()
+        found_medicine = hospital.search_medicine(activate_id)
+        if not found_medicine:
+            print("Medicine not found")
+        elif found_medicine.status == "Active":
+            print("This medicine is already active.")
+        else:
+            hospital.activate_medicine(activate_id)
+            print("Medicine reactivated successfully.")
+
+    else:
+        print("Invalid choice. Please choose from the menu")
+
+def handle_dispensing_choice(choice):
+    if choice == 1:
+        print("Pending Prescriptions")
+        pending_items = hospital.get_pending_items()
+        if not pending_items:
+            print("There are no pending prescriptions")
+        else:
+            print("===== PENDING PRESCRIPTIONS =====")
+            for item in pending_items:
+                item.display_information()
+
+    elif choice == 2:
+        print("Dispense Medicine Selected")
+        item_id = input("Enter the item ID to dispense: ").strip().upper()
+        found_item = hospital.search_item(item_id)
+        if not found_item:
+            print("Item not found")
+        elif found_item.status != "Pending":
+            print("This item has already been dispensed.")
+        else:
+            found_item.display_information()
+            medicine = hospital.search_medicine(found_item.medicine_id)
+            if not medicine or medicine.quantity < found_item.quantity:
+                in_stock = medicine.quantity if medicine else 0
+                print(f"Not enough stock. Needed: {found_item.quantity}, in stock: {in_stock}. Restock the medicine first.")
+            else:
+                confirmation = input("Hand over this medicine to the patient? (Y/N): ")
+                if confirmation.strip().upper() == "Y":
+                    if hospital.dispense_item(item_id):
+                        print("Medicine dispensed successfully.")
+                    else:
+                        print("The medicine could not be dispensed. Please try again.")
+                elif confirmation.strip().upper() == "N":
+                    print("Dispensing cancelled.")
+                else:
+                    print("Invalid option")
 
     else:
         print("Invalid choice. Please choose from the menu")
@@ -453,6 +593,55 @@ def user_menu(user):
             return
         handle_user_choice(choice, user)
 
+def pharmacy_menu():
+    while True:
+        print("PHARMACY - MEDICINES")
+        print("""
+        1. Add Medicine
+        2. View Medicines
+        3. Search Medicine
+        4. Update Price
+        5. Restock Medicine
+        6. Discontinue Medicine
+        7. Reactivate Medicine
+        8. Back
+        """)
+        choice = get_menu_choice("Enter your choice: ", 8)
+        if choice == 8:
+            return
+        handle_pharmacy_choice(choice)
+
+def dispensing_menu():
+    while True:
+        print("PHARMACY - DISPENSING")
+        print("""
+        1. View Pending Prescriptions
+        2. Dispense Medicine
+        3. Back
+        """)
+        choice = get_menu_choice("Enter your choice: ", 3)
+        if choice == 3:
+            return
+        handle_dispensing_choice(choice)
+
+def pharmacist_menu(user):
+    while True:
+        print(f"""
+    ====================================
+       PHARMACY DASHBOARD - {user.username}
+    ====================================
+    1. Medicines
+    2. Dispensing
+    3. Logout
+    """)
+        choice = get_menu_choice("Enter your choice: ", 3)
+        if choice == 1:
+            pharmacy_menu()
+        elif choice == 2:
+            dispensing_menu()
+        elif choice == 3:
+            return
+
 def admin_menu(user):
     while True:
         print(f"""
@@ -464,9 +653,10 @@ def admin_menu(user):
     3. Appointments
     4. Billing
     5. Users
-    6. Logout
+    6. Pharmacy
+    7. Logout
     """)
-        choice = get_menu_choice("Enter your choice: ", 6)
+        choice = get_menu_choice("Enter your choice: ", 7)
         if choice == 1:
             patient_menu(user)
         elif choice == 2:
@@ -478,6 +668,8 @@ def admin_menu(user):
         elif choice == 5:
             user_menu(user)
         elif choice == 6:
+            pharmacy_menu()
+        elif choice == 7:
             return
 
 def staff_menu(user):
@@ -500,6 +692,40 @@ def staff_menu(user):
             billing_menu()
         elif choice == 4:
             return
+
+def choose_medicines():
+    items = []
+    while True:
+        available_medicines = hospital.get_available_medicines()
+        if not available_medicines:
+            print("No medicines are available right now.")
+            return items
+        print("===== AVAILABLE MEDICINES =====")
+        for medicine in available_medicines:
+            print(f"{medicine.medicine_id} - {medicine.name} (NGN {medicine.unit_price:,.2f}, stock: {medicine.quantity})")
+        medicine_id = input("Enter medicine ID to prescribe (or type DONE to finish): ").strip().upper()
+        if medicine_id == "DONE":
+            return items
+        chosen = None
+        for medicine in available_medicines:
+            if medicine.medicine_id == medicine_id:
+                chosen = medicine
+        already_added = False
+        for item in items:
+            if item[0] == medicine_id:
+                already_added = True
+        if not chosen:
+            print("Medicine not found or not available.")
+        elif already_added:
+            print("You have already added this medicine.")
+        else:
+            quantity = get_valid_quantity(f"Enter quantity of {chosen.name}: ")
+            if quantity > chosen.quantity:
+                print(f"Only {chosen.quantity} in stock.")
+            else:
+                dosage = get_required_text("Enter dosage instructions (e.g. 1 tablet twice daily for 5 days): ")
+                items.append((medicine_id, quantity, dosage))
+                print(f"{chosen.name} added to the prescription.")
 
 def doctor_portal(user):
     while True:
@@ -604,6 +830,8 @@ while True:
             staff_menu(current_user)
         elif current_user.role == "doctor":
             doctor_portal(current_user)
+        elif current_user.role == "pharmacist":
+            pharmacist_menu(current_user)
     elif choice == 2:
         forgot_password()
     elif choice == 3:

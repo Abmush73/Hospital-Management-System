@@ -8,6 +8,8 @@ from appointment import Appointment
 from consultation import Consultation
 from bill import Bill
 from user import User
+from medicine import Medicine
+from prescription_item import PrescriptionItem
 from datetime import datetime
 
 
@@ -16,17 +18,20 @@ def generate_patient_id():
     random_hex = secrets.token_hex(3).upper()
     return f"PT-{current_year}-{random_hex}"
 
-def generate_id(table, column, code):
+def next_id(cursor, table, column, code):
     current_year = datetime.now().year
     prefix = f"{code}-{current_year}-"
-    with closing(sqlite3.connect("hospital.db")) as conn:
-        cursor = conn.cursor()
-        cursor.execute(f"SELECT MAX({column}) FROM {table} WHERE {column} LIKE ?", (prefix + "%",))
-        last_id = cursor.fetchone()[0]
+    cursor.execute(f"SELECT MAX({column}) FROM {table} WHERE {column} LIKE ?", (prefix + "%",))
+    last_id = cursor.fetchone()[0]
     if last_id is None:
         return f"{prefix}001"
     last_number = int(last_id[-3:])
     return f"{prefix}{last_number + 1:03d}"
+
+def generate_id(table, column, code):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        return next_id(cursor, table, column, code)
 
 def generate_doctor_id():
     return generate_id("doctors", "doctor_id", "DR")
@@ -96,6 +101,28 @@ def create_tables():
     doctor_id TEXT,
     security_question TEXT,
     security_answer_hash TEXT)
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS medicines (
+    medicine_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    unit_price REAL NOT NULL,
+    quantity INTEGER NOT NULL CHECK (quantity >= 0),
+    status TEXT NOT NULL)
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS prescription_items (
+    item_id TEXT PRIMARY KEY,
+    consultation_id TEXT NOT NULL,
+    medicine_id TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_price REAL NOT NULL,
+    dosage TEXT NOT NULL,
+    status TEXT NOT NULL,
+    FOREIGN KEY (consultation_id) REFERENCES consultations(consultation_id),
+    FOREIGN KEY (medicine_id) REFERENCES medicines(medicine_id))
     """)
 
     cursor.execute("PRAGMA table_info(users)")
@@ -306,18 +333,57 @@ def cancel_appointment(appointment_id):
 
 # -------- consultations -------
 
-def complete_appointment(appointment_id, diagnosis, prescription):
-    new_id = generate_id("consultations", "consultation_id", "CON")
+def complete_appointment(appointment_id, diagnosis, notes, items=None):
+    # items is a list of (medicine_id, quantity, dosage), for example [("MED-2026-001", 10, "1 tablet twice daily")]
+    # everything is saved together, or nothing is saved at all
+    if items is None:
+        items = []
+    medicine_ids = []
+    for item in items:
+        medicine_ids.append(item[0])
+    if len(set(medicine_ids)) != len(medicine_ids):
+        return None
+
     with closing(sqlite3.connect("hospital.db")) as conn:
         cursor = conn.cursor()
         cursor.execute("UPDATE appointments SET status = 'Completed' WHERE appointment_id = ? AND status = 'Scheduled'", (appointment_id,))
         if cursor.rowcount == 0:
             return None
+        consultation_id = next_id(cursor, "consultations", "consultation_id", "CON")
         cursor.execute("INSERT INTO consultations (consultation_id, appointment_id, diagnosis, prescription) VALUES (?, ?, ?, ?)",
-        (new_id, appointment_id, diagnosis, prescription))
+        (consultation_id, appointment_id, diagnosis, notes))
+
+        for medicine_id, quantity, dosage in items:
+            cursor.execute("SELECT unit_price, quantity FROM medicines WHERE medicine_id = ? AND status = 'Active'", (medicine_id,))
+            medicine = cursor.fetchone()
+            if medicine is None or quantity < 1 or quantity > medicine[1]:
+                return None
+            item_id = next_id(cursor, "prescription_items", "item_id", "ITM")
+            cursor.execute("INSERT INTO prescription_items (item_id, consultation_id, medicine_id, quantity, unit_price, dosage, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (item_id, consultation_id, medicine_id, quantity, medicine[0], dosage, "Pending"))
+
         conn.commit()
-        consultation = Consultation(new_id, appointment_id, diagnosis, prescription)
+        consultation = Consultation(consultation_id, appointment_id, diagnosis, notes)
         return consultation
+
+ITEM_QUERY = """
+SELECT i.item_id, i.consultation_id, i.medicine_id, COALESCE(m.name, '[deleted]'), i.quantity, i.unit_price, i.dosage, i.status
+FROM prescription_items i
+LEFT JOIN medicines m ON i.medicine_id = m.medicine_id
+"""
+
+def row_to_item(row):
+    return PrescriptionItem(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+
+def get_consultation_items(consultation_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute(ITEM_QUERY + " WHERE i.consultation_id = ? ORDER BY i.item_id", (consultation_id,))
+        rows = cursor.fetchall()
+        items_list = []
+        for row in rows:
+            items_list.append(row_to_item(row))
+        return items_list
 
 # ---- billing -----
 
@@ -462,3 +528,159 @@ def delete_user(username):
             return True
         else:
             return False
+
+# --------- medicines------------
+
+MEDICINE_QUERY = "SELECT medicine_id, name, unit_price, quantity, status FROM medicines"
+
+def row_to_medicine(row):
+    return Medicine(row[0], row[1], row[2], row[3], row[4])
+
+def add_medicine(name, unit_price, quantity):
+    name = name.strip().upper()
+    new_id = generate_id("medicines", "medicine_id", "MED")
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        try:
+            cursor.execute("INSERT INTO medicines (medicine_id, name, unit_price, quantity, status) VALUES (?, ?, ?, ?, ?)",
+            (new_id, name, unit_price, quantity, "Active"))
+            conn.commit()
+        except sqlite3.IntegrityError:
+            return None
+        medicine = Medicine(new_id, name, unit_price, quantity, "Active")
+        return medicine
+
+def get_all_medicines():
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute(MEDICINE_QUERY + " ORDER BY name")
+        rows = cursor.fetchall()
+        medicines_list = []
+        for row in rows:
+            medicines_list.append(row_to_medicine(row))
+        return medicines_list
+
+def get_available_medicines():
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute(MEDICINE_QUERY + " WHERE status = 'Active' AND quantity > 0 ORDER BY name")
+        rows = cursor.fetchall()
+        medicines_list = []
+        for row in rows:
+            medicines_list.append(row_to_medicine(row))
+        return medicines_list
+
+def search_medicine(medicine_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute(MEDICINE_QUERY + " WHERE medicine_id = ?", (medicine_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return row_to_medicine(row)
+
+def update_medicine_price(medicine_id, new_price):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE medicines SET unit_price = ? WHERE medicine_id = ?", (new_price, medicine_id,))
+        conn.commit()
+        if cursor.rowcount > 0:
+            return True
+        else:
+            return False
+
+def restock_medicine(medicine_id, amount):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE medicines SET quantity = quantity + ? WHERE medicine_id = ? AND status = 'Active'", (amount, medicine_id,))
+        conn.commit()
+        if cursor.rowcount > 0:
+            return True
+        else:
+            return False
+
+def discontinue_medicine(medicine_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE medicines SET status = 'Discontinued' WHERE medicine_id = ? AND status = 'Active'", (medicine_id,))
+        conn.commit()
+        if cursor.rowcount > 0:
+            return True
+        else:
+            return False
+
+def activate_medicine(medicine_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE medicines SET status = 'Active' WHERE medicine_id = ? AND status = 'Discontinued'", (medicine_id,))
+        conn.commit()
+        if cursor.rowcount > 0:
+            return True
+        else:
+            return False
+
+# ----- pharmacy: dispensing and medication cost -------
+
+PENDING_QUERY = """
+SELECT i.item_id, i.consultation_id, i.medicine_id, COALESCE(m.name, '[deleted]'), i.quantity, i.unit_price, i.dosage, i.status,
+COALESCE(p.name, '[deleted]')
+FROM prescription_items i
+LEFT JOIN medicines m ON i.medicine_id = m.medicine_id
+JOIN consultations c ON i.consultation_id = c.consultation_id
+JOIN appointments a ON c.appointment_id = a.appointment_id
+LEFT JOIN patients p ON a.patient_id = p.patient_id
+"""
+
+def row_to_item_with_patient(row):
+    return PrescriptionItem(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8])
+
+def get_pending_items():
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute(PENDING_QUERY + " WHERE i.status = 'Pending' ORDER BY i.item_id")
+        rows = cursor.fetchall()
+        items_list = []
+        for row in rows:
+            items_list.append(row_to_item_with_patient(row))
+        return items_list
+
+def search_item(item_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute(PENDING_QUERY + " WHERE i.item_id = ?", (item_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return row_to_item_with_patient(row)
+
+def dispense_item(item_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT medicine_id, quantity FROM prescription_items WHERE item_id = ? AND status = 'Pending'", (item_id,))
+        item = cursor.fetchone()
+        if item is None:
+            return False
+        cursor.execute("UPDATE medicines SET quantity = quantity - ? WHERE medicine_id = ? AND quantity >= ?", (item[1], item[0], item[1]))
+        if cursor.rowcount == 0:
+            return False
+        cursor.execute("UPDATE prescription_items SET status = 'Dispensed' WHERE item_id = ?", (item_id,))
+        conn.commit()
+        return True
+
+def get_medication_cost(appointment_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("""SELECT COALESCE(SUM(i.quantity * i.unit_price), 0)
+        FROM prescription_items i
+        JOIN consultations c ON i.consultation_id = c.consultation_id
+        WHERE c.appointment_id = ? AND i.status = 'Dispensed'""", (appointment_id,))
+        return round(float(cursor.fetchone()[0]), 2)
+
+def count_pending_items(appointment_id):
+    with closing(sqlite3.connect("hospital.db")) as conn:
+        cursor = conn.cursor()
+        cursor.execute("""SELECT COUNT(*)
+        FROM prescription_items i
+        JOIN consultations c ON i.consultation_id = c.consultation_id
+        WHERE c.appointment_id = ? AND i.status = 'Pending'""", (appointment_id,))
+        return cursor.fetchone()[0]

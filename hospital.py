@@ -72,11 +72,15 @@ class Hospital:
         cancel = database.cancel_appointment(appointment_id)
         return cancel
 
-    def complete_appointment(self, appointment_id, diagnosis, prescription):
-        consultation = database.complete_appointment(appointment_id, diagnosis, prescription)
+    def complete_appointment(self, appointment_id, diagnosis, notes, items=None):
+        consultation = database.complete_appointment(appointment_id, diagnosis, notes, items)
         return consultation
 
-    # ---------- billing ----------
+    def get_consultation_items(self, consultation_id):
+        items = database.get_consultation_items(consultation_id)
+        return items
+    
+    # ------- billing --------
     def appointment_has_bill(self, appointment_id):
         check = database.appointment_has_bill(appointment_id)
         return check
@@ -145,3 +149,57 @@ class Hospital:
         password_hash = auth.hash_password(new_password)
         update = database.update_password(username, password_hash)
         return update
+
+        # ---------- medicines ----------
+    def add_medicine(self, name, unit_price, quantity):
+        medicine = database.add_medicine(name, unit_price, quantity)
+        return medicine
+
+    def get_all_medicines(self):
+        medicines = database.get_all_medicines()
+        return medicines
+
+    def get_available_medicines(self):
+        medicines = database.get_available_medicines()
+        return medicines
+
+    def search_medicine(self, medicine_id):
+        check = database.search_medicine(medicine_id)
+        return check
+
+    def update_medicine_price(self, medicine_id, new_price):
+        update = database.update_medicine_price(medicine_id, new_price)
+        return update
+
+    def restock_medicine(self, medicine_id, amount):
+        restock = database.restock_medicine(medicine_id, amount)
+        return restock
+
+    def discontinue_medicine(self, medicine_id):
+        discontinue = database.discontinue_medicine(medicine_id)
+        return discontinue
+
+    def activate_medicine(self, medicine_id):
+        activate = database.activate_medicine(medicine_id)
+        return activate
+
+        # ---------- pharmacy ----------
+    def get_pending_items(self):
+        items = database.get_pending_items()
+        return items
+
+    def search_item(self, item_id):
+        check = database.search_item(item_id)
+        return check
+
+    def dispense_item(self, item_id):
+        dispense = database.dispense_item(item_id)
+        return dispense
+
+    def get_medication_cost(self, appointment_id):
+        cost = database.get_medication_cost(appointment_id)
+        return cost
+
+    def count_pending_items(self, appointment_id):
+        count = database.count_pending_items(appointment_id)
+        return count

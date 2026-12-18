@@ -12,5 +12,5 @@ class Consultation:
     ID: {self.consultation_id}
     Appointment: {self.appointment_id}
     Diagnosis: {self.diagnosis}
-    Prescription: {self.prescription}
+    Notes: {self.prescription}
     """)
