@@ -70,13 +70,6 @@ Completed:
 
 ## Planned Features
 
-Version 4.0
-
-- Change password option
-- Cancel or expire prescribed medicine that is never collected
-- Foreign key enforcement in the database
-- Automated tests
-
 Future Versions
 
 - Desktop GUI
